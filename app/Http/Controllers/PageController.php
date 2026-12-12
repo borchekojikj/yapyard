@@ -3,20 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\CreateDiscussionRequest;
+use App\Http\Requests\UpdateDiscussionRequest;
 use App\Models\Category;
 use App\Models\Discussion;
-use Faker\Core\File;
+use App\Support\Photos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
-
-use function PHPUnit\Framework\isFalse;
+use Illuminate\Support\Facades\DB;
 
 class PageController extends Controller
 {
-
-
-
     public function create()
     {
         if (!Auth::check()) {
@@ -30,136 +26,89 @@ class PageController extends Controller
 
     public function store(CreateDiscussionRequest $request)
     {
+        $user = $request->user();
 
-        $data = $request->validated();
-        $data['user_id'] = Auth::user()->id;
-        if ($request->hasFile('photo')) {
-
-            $image = $request->file('photo');
-            $image_name = uniqid() . '.' . $image->getClientOriginalExtension();
-            $destination_path = public_path('storage/images/products');
-            $image->move($destination_path, $image_name);
-            $data['photo'] = $image_name;
-        }
-
-
-        $discussion = new Discussion($data);
+        $discussion = new Discussion($request->validated());
+        $discussion->user_id = $user->id;
+        $discussion->photo = Photos::store($request->file('photo'));
+        $discussion->approved = $user->canPublishDirectly();
         $discussion->save();
 
-        return redirect()->route('home')->with('status', 'Discussion created and is waiting for approval.');
+        return $discussion->approved
+            ? redirect()->route('discussions.show', ['id' => $discussion->id])->with('status', 'Your discussion is public.')
+            : redirect()->route('home')->with('status', 'Your discussion was sent. An admin will look at it before it goes public.');
     }
 
-    public function show(string $id)
+    public function show(Request $request, string $id)
     {
-        $discussion = Discussion::find($id);
-        $comments = $discussion->comments;
-        return view('show-discussion', compact('discussion', 'comments'));
+        $user = $request->user();
+        $discussion = Discussion::forCards($user)->findOrFail($id);
+        $this->authorize('view', $discussion);
+
+        $comments = $discussion->comments()->with('user')->withLikes($user)->oldest()->oldest('id')->get();
+        // Saves a query for every comment when the page checks who may do what.
+        $comments->each->setRelation('discussion', $discussion);
+
+        $best = $comments->firstWhere('id', $discussion->best_comment_id);
+
+        return view('show-discussion', [
+            'discussion' => $discussion,
+            'best' => $best,
+            'threads' => $comments->whereNull('parent_id')->sortByDesc('id'),
+            'replies' => $comments->whereNotNull('parent_id')->groupBy('parent_id'),
+            // Numbered in the order people placed them, so a number never changes while the spot exists.
+            'spots' => $comments->filter->hasSpot()->values()->mapWithKeys(fn ($comment, $i) => [$comment->id => $i + 1]),
+            'spotComments' => $comments->filter->hasSpot(),
+            'isSaved' => $user && $user->bookmarks()->where('discussion_id', $discussion->id)->exists(),
+        ]);
     }
 
     public function edit(string $id)
     {
         $discussion = Discussion::findOrFail($id);
-        $discussionUser = $discussion->user;
-        if (Auth::user()->role_id == 2) {
-            $access =   true;
-        } else if ($discussion->user_id ==  Auth::user()->id) {
-            $access =   true;
-        } else {
-            $access =   false;
-        }
+        $this->authorize('update', $discussion);
 
-
-
-
-        if ($access) {
-            $categories = Category::all();
-            $discussion = Discussion::find($id);
-            return view('edit-discussion', compact('categories', 'discussion'));
-        } else {
-            return redirect()->back()->with('error', 'Access denied');
-        }
+        $categories = Category::all();
+        return view('edit-discussion', compact('categories', 'discussion'));
     }
 
-    public function update(Request $request, string $id)
+    public function update(UpdateDiscussionRequest $request, string $id)
     {
-        // Find the discussion to be updated
         $discussion = Discussion::findOrFail($id);
+        $oldPhoto = $discussion->photo;
 
-        $validatedData = $request->validate([
-            'title' => 'required|string',
-            'photo' => 'unique:discussions,photo',
-            'desc' => 'required|string',
-            'category_id' => 'required|exists:categories,id',
-        ]);
-
-
-        $discussion->title = $validatedData['title'];
-        $discussion->desc = $validatedData['desc'];
-        $discussion->category_id = $validatedData['category_id'];
-        if (!$request->keep_photo && !$request->hasFile('photo')) {
-            return redirect()->back()->with('error', 'You need to upload a new photo or check the "Keep Photo" checkbox.');
+        $discussion->fill($request->safe()->only(['title', 'desc', 'category_id']));
+        if (!$request->has('keep_photo')) {
+            $discussion->photo = Photos::store($request->file('photo'));
         }
 
-        if (!$request->keep_photo) {
-            if ($request->hasFile('photo')) {
-                // Delete the old photo
-                try {
-                    if ($discussion->photo) {
-                        $filePath = public_path("storage/images/products/{$discussion->photo}");
-                        if (file_exists($filePath)) {
-                            unlink($filePath);
-                        }
-                    }
-                } catch (\Exception $e) {
-                    // Log or handle the exception
-                    return back()->with('error', 'Failed to delete photo: ' . $e->getMessage());
-                }
-
-                // Save new Photo to Public
-                $image = $validatedData['photo'];
-                $image_name = uniqid() . '.' .  $validatedData['photo']->getClientOriginalExtension();
-                $destination_path = public_path('storage/images/products');
-                $image->move($destination_path, $image_name);
-                $discussion->photo = $image_name;
-            }
+        // A change has to be approved again, unless it comes from someone who may publish directly.
+        if (!$request->user()->canPublishDirectly()) {
+            $discussion->approved = false;
+            $discussion->rejected_at = null;
+            $discussion->rejection_reason = null;
         }
-
-        // After update, set status to not approved
-        $discussion->approved = 0;
-        // Save updated discussion
         $discussion->save();
 
-        return redirect()->route('home')->with('status', 'Discussion updated successfully, and is waitung for approval.');
+        if ($discussion->photo !== $oldPhoto) {
+            // Spots point at places on the old photo.
+            $discussion->comments()->update(['spot_x' => null, 'spot_y' => null]);
+            // Only remove the old photo once the new one is saved.
+            Photos::delete($oldPhoto);
+        }
+
+        return $discussion->approved
+            ? redirect()->route('discussions.show', ['id' => $discussion->id])->with('status', 'Your changes are public.')
+            : redirect()->route('home')->with('status', 'Your changes were saved. An admin will look at them before they go public.');
     }
 
-    /**
-     */
     public function destroy(string $id)
     {
         $discussion = Discussion::findOrFail($id);
-        try {
-            if ($discussion->photo) {
-                $filePath = public_path("storage/images/products/{$discussion->photo}");
-                if (file_exists($filePath)) {
-                    unlink($filePath);
-                }
-            }
-        } catch (\Exception $e) {
-            // Log or handle the exception
-            return back()->with('error', 'Failed to delete photo: ' . $e->getMessage());
-        }
+        $this->authorize('delete', $discussion);
 
-        // Delete the discussion
-        $discussion->delete();
+        DB::transaction(fn () => $discussion->delete());
 
-        return redirect()->back()->with('status', 'Discussion deleted successfully.');
-    }
-
-    public function approve(string $id)
-    {
-        $desc = Discussion::find($id);
-        $desc->approved = 1;
-        $desc->save();
-        return redirect()->back()->with('status', 'Discussion has been approved successfully.');
+        return redirect()->route('home')->with('status', 'The discussion was deleted.');
     }
 }

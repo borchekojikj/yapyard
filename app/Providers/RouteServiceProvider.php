@@ -44,5 +44,20 @@ class RouteServiceProvider extends ServiceProvider
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
+
+        RateLimiter::for('comments', function (Request $request) {
+            return Limit::perMinute(5)->by($request->user()?->id ?: $request->ip())
+                ->response(fn () => back()->withInput()->withErrors([
+                    'comment' => 'You are posting too fast. Wait a minute and try again.',
+                ]));
+        });
+
+        RateLimiter::for('reactions', fn (Request $request) => Limit::perMinute(60)->by($request->user()?->id ?: $request->ip()));
+
+        RateLimiter::for('discussions', function (Request $request) {
+            return Limit::perHour(20)->by($request->user()?->id ?: $request->ip())
+                ->response(fn () => back()->withInput($request->except('photo'))
+                    ->with('error', 'You have sent a lot of discussions. Try again in an hour.'));
+        });
     }
 }

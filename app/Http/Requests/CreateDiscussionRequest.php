@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Photos;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateDiscussionRequest extends FormRequest
@@ -22,10 +23,37 @@ class CreateDiscussionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => "required",
-            'photo' => "required",
-            'desc' => "required",
-            'category_id' => "required",
+            'title' => ['required', 'string', 'max:255'],
+            'photo' => $this->photoRules(),
+            'desc' => ['required', 'string', 'max:5000'],
+            'category_id' => ['required', 'integer', 'exists:categories,id'],
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function photoRules(): array
+    {
+        return ['required', ...Photos::rules()];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'photo.required' => 'Choose a photo.',
+            'category_id.required' => 'Pick a category.',
+        ] + Photos::messages('photo');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return ['desc' => 'description', 'category_id' => 'category'];
     }
 }

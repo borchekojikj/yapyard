@@ -11,6 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // This file used to run after the discussions table, which MySQL rejects.
+        // Databases migrated back then already have the table.
+        if (Schema::hasTable('categories')) {
+            return;
+        }
+
         Schema::create('categories', function (Blueprint $table) {
             $table->id();
             $table->string('title');

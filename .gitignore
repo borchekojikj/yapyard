@@ -16,3 +16,9 @@ yarn-error.log
 /.fleet
 /.idea
 /.vscode
+
+# Photos members upload
+/public/storage/images/products/*
+
+.DS_Store
+.phpunit.result.cache

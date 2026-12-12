@@ -1,103 +1,79 @@
 @extends('layouts.app')
 
+@if (!$isFrontPage)
+    @section('title', $search !== '' ? "Results for “{$search}”" : ($category?->title ?? $sorts[$sort]))
+@endif
+
 @section('content')
+    @php($link = fn (array $changes) => route('home', array_filter(array_merge(
+        ['q' => $search, 'category' => $category?->id, 'sort' => $sort === 'newest' ? null : $sort], $changes))))
 
-<?php
+    @if ($isFrontPage && $discussions->onFirstPage())
+        <section class="hero">
+            <div class="wrap hero__row {{ $featured ? 'hero--lead' : '' }}">
+                <h1>The forum where every topic starts with a photo</h1>
+                <p>Post a picture and ask your question. Others can answer, or pin a comment to the exact spot they mean.</p>
+                <a class="btn" href="{{ route('discussions.create') }}">Start a discussion</a>
 
-use App\Models\Discussion;
-use Illuminate\Support\Facades\Auth;
-
-$approvedDiscussions = Discussion::where('approved', 1)->get();
-$allDiscussions = Discussion::all();
-
-if (Auth::user() && Auth::user()->role_id == 2) {
-
-    $discussions = $allDiscussions;
-} else {
-    if (Auth::user()) {
-        $user = Auth::user();
-
-        $userDiscussions = $user->discussions;
-        $discussions = $approvedDiscussions;
-
-        $combinedDiscussions = $userDiscussions->merge($discussions);
-
-        $discussions =  $combinedDiscussions;
-    } else {
-        $discussions  = $approvedDiscussions;
-    }
-}
-
-?>
-<div class="container-fluid">
-    <div class="row justify-content-center">
-        <div class="col-12 col-xl-10">
-            @if(session('status'))
-            <div class="alert alert-success">
-                {{ session('status') }}
-            </div>
-            @endif
-            @if(session('error'))
-            <div class="alert alert-danger">
-                {{ session('error') }}
-            </div>
-            @endif
-            <h1 class="mt-2 mb-4 text-center">Welcome to the Forum</h1>
-
-            <a href="{{ route('discussions.create') }}" class="btn btn-secondary">Add new discussion</a>
-            @if(Auth::user() && Auth::user()->isAdmin())
-            <div class="mt-2">
-                <a href="#" class="btn b    tn-primary">Aprove discussion</a>
-
-            </div>
-            @endif
-
-            @forelse($discussions as $discussion)
-
-            <div class="row align-items-center border m-4 ">
-
-                <div class="col-sm-12 col-lg-4 col-md-6 mt-3 mb-3">
-                    <a href="{{ route('discussions.show', ['id'=> $discussion->id]) }}">
-                        <div class="p-2 text-center">
-                            <img src="{{ asset('storage/images/products/' . $discussion->photo) }}" alt="Discussion Photo" width="250px" height="250px">
-                        </div>
+                @if ($featured)
+                    <a class="hero__photo" href="{{ route('discussions.show', ['id' => $featured->id]) }}" tabindex="-1" aria-hidden="true">
+                        <img src="{{ $featured->photoUrl() }}" alt="">
                     </a>
-                </div>
-                <div class="col-5 mb-3">
-                    <div>{{$discussion->title}}</div>
-                    <div>{{$discussion->desc}}</div>
-                </div>
-                <div class="col-lg-3 col-12  text-center">
-                    <div class="d-flex align-items-center justify-content-center">
-
-                        @if((Auth::user() && Auth::user()->isAdmin()) || (Auth::user() && $discussion->user_id == Auth::user()->id))
-                        <span class="fs-1 me-2"><a href="{{ route('discussions.edit', ['id' => $discussion->id]) }}" data-bs-toggle="tooltip" data-bs-placement="top" title="Edit discussion"><i class="fas fa-edit"></i></a></span>
-                        <span class="fs-1 me-2"><a href="{{ route('discussions.delete', ['id' => $discussion->id]) }}"><i class="fas fa-trash-alt" data-bs-toggle="tooltip" data-bs-placement="top" title="Delete discussion"></i></a></span>
-
-                        @if(Auth::user() && Auth::user()->isAdmin())
-                        <span class="fs-1 me-2"> <a href="{{ route('discussions.approve', ['id' => $discussion->id]) }}"><i @class([ 'fas' , 'fa-check-circle' , 'text-warning'=> !$discussion->approved,])
-                                    data-bs-toggle="tooltip" data-bs-placement="top" title="{{ $discussion->approved ? 'Approved' : 'Approve discussion' }}"
-                                    ></i></a></span>
-                        <span class="fs-5">
-                            @else
-                            <span class="fs-1 me-2"> <i @class([ 'fas' , 'fa-check-circle' , 'text-warning'=> !$discussion->approved, 'text-success'=> $discussion->approved,])
-                                    data-bs-toggle="tooltip" data-bs-placement="top" title="{{ $discussion->approved ? 'Approved' : 'Waitung for Approval' }}"
-                                    ></i></a></span>
-                            <span class="fs-5">
-                                @endif
-
-                                {{ $discussion->category->title}} | {{ $discussion->user->name}}
-                            </span>
-
-                            @endif
-                    </div>
-
-                </div>
+                @endif
             </div>
+        </section>
+
+        @if ($featured)
+            <article class="wrap lead">
+                <div class="lead__row">
+                    <div class="stack stack--tight">
+                        @if ($featured->likes_this_week)
+                            <span class="badge">Photo of the week</span>
+                        @endif
+                        <h2><a href="{{ route('discussions.show', ['id' => $featured->id]) }}">{{ $featured->title }}</a></h2>
+                    </div>
+                    @include('partials.discussion-meta', ['discussion' => $featured])
+                </div>
+            </article>
+        @endif
+    @endif
+
+    <section class="wrap list">
+        @if (!$isFrontPage)
+            <div class="list__head">
+                <h1>{{ $search !== '' ? "Results for “{$search}”" : ($category?->title ?? $sorts[$sort]) }}</h1>
+                <a class="btn" href="{{ route('discussions.create') }}">Start a discussion</a>
+            </div>
+        @endif
+
+        <div class="filters">
+            <nav class="pills" aria-label="Categories">
+                <a class="pill" href="{{ $link(['category' => null]) }}" @if (!$category) aria-current="true" @endif>All</a>
+                @foreach ($categories as $item)
+                    <a class="pill" href="{{ $link(['category' => $item->id]) }}" @if ($category?->is($item)) aria-current="true" @endif>{{ $item->title }}</a>
+                @endforeach
+            </nav>
+            <nav class="tabs" aria-label="Order">
+                @foreach ($sorts as $key => $label)
+                    <a href="{{ $link(['sort' => $key === 'newest' ? null : $key]) }}" @if ($sort === $key) aria-current="true" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+        </div>
+
+        <div class="cards">
+            @forelse ($discussions as $discussion)
+                @include('partials.discussion-card')
             @empty
-            <p class=" mt-5 h1 text-secondary mb-4 text-center">Nothing here yet! Start a topic!</p>
+                @if ($search !== '')
+                    <p>Nothing matches “{{ $search }}”{{ $category ? " in {$category->title}" : '' }}. Try fewer or other words.</p>
+                @elseif ($featured)
+                    <p>That is the only discussion so far. <a href="{{ route('discussions.create') }}">Start another one</a></p>
+                @else
+                    <p>No discussions here yet. <a href="{{ route('discussions.create') }}">Start one</a></p>
+                @endif
             @endforelse
         </div>
-    </div>
-</div>
+
+        {{ $discussions->links() }}
+    </section>
 @endsection
