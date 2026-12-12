@@ -1,66 +1,99 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Yapyard
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**A discussion forum where every topic starts with a photo, and comments can be pinned to the exact spot on it.**
 
-## About Laravel
+Built with Laravel 10, plain JavaScript and Sass. 72 automated tests cover the features, the permissions and the uploads.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+![Pinning a comment to a spot on a photo](docs/spots.webp)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Saying "the thing on the left, behind the sign" gets old quickly. In Yapyard you tap the photo, write your comment, and it gets a numbered marker that links the two. It works with the keyboard as well: arrow keys move the spot, Enter sets it.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## A look around
 
-## Learning Laravel
+| Home page | Discussions |
+| --- | --- |
+| ![Home page with the photo of the week](docs/home.webp) | ![Discussions sorted by likes](docs/list.webp) |
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+| A discussion | Approvals for admins |
+| --- | --- |
+| ![A discussion with pinned comments and a best answer](docs/discussion.webp) | ![Queue of discussions waiting for approval](docs/admin.webp) |
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+![The home page, a discussion and its comments on a phone](docs/phone.webp)
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 2000 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Features
 
-## Laravel Sponsors
+**Visitors** can search titles, descriptions and comments, filter by category, and sort by newest, recently active, most liked or not yet answered. The most liked discussion of the last seven days becomes the photo of the week.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+**Members** can start discussions, pin comments, reply in threads, like, save, report and pick the best answer. They get notifications for comments, replies, approvals and best answers, and have a profile they can edit or delete.
 
-### Premium Partners
+**Admins** approve discussions or reject them with a reason, so the author can fix and resend them. They also handle reports, lock or highlight discussions, suspend members and manage categories.
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
-- **[WebReinvent](https://webreinvent.com/?utm_source=laravel&utm_medium=github&utm_campaign=patreon-sponsors)**
-- **[Lendio](https://lendio.com)**
+## Under the hood
 
-## Contributing
+A few decisions that are easy to miss from the outside:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+- **Permissions live in policies, not in the views.** Every rule is checked on the server. One test walks through every admin route and confirms that guests and members are turned away. An unapproved discussion answers with 404, so outsiders can't tell that it exists. See [`app/Policies`](app/Policies).
+- **Uploads are judged by their contents.** A script renamed to `photo.jpg` is refused, and stored names are random. See [`app/Support/Photos.php`](app/Support/Photos.php).
+- **Photos are prepared in the browser.** They are scaled down before they are sent, so phone photos fit the server's upload limit. Drawing them again also drops hidden data such as GPS coordinates. See [`resources/js/resize.js`](resources/js/resize.js).
+- **Spots are stored in percent**, so they stay on the right detail at every screen size. Replacing a photo removes its spots but keeps the comments. See [`resources/js/spots.js`](resources/js/spots.js).
+- **Deleting an account really deletes it**, without breaking conversations. If others replied to a comment, an empty placeholder stays until the last reply is gone. See `erase()` in [`app/Models/User.php`](app/Models/User.php).
+- **Moderation scales with trust.** After five approved discussions a member publishes directly, so the approval queue holds newcomers only.
+- **Pages stay light.** With the demo content, a page needs 7 to 10 database queries, and the number doesn't grow with the length of the list. The CSS is written for this project, without a framework.
+- **It works without JavaScript**, apart from extras such as placing spots and the live preview. Likes, replies and forms are normal HTML forms that JavaScript only makes smoother.
 
-## Code of Conduct
+## Run it
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+You need PHP 8.1 to 8.3, Composer and Node 18 or newer. SQLite is the default, so there is no database server to set up.
 
-## Security Vulnerabilities
+```bash
+git clone https://github.com/borchekojikj/Forum-webpage-laravel-auth.git yapyard
+cd yapyard
+composer install
+npm install && npm run build
+cp .env.example .env
+php artisan key:generate
+touch database/database.sqlite
+php artisan migrate --seed
+php artisan db:seed --class=DemoSeeder
+php artisan serve
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Open http://localhost:8000 and log in as `ana@demo.example` with the password `password`. To see the admin pages, make one of the demo members an admin:
 
-## License
+```bash
+php artisan forum:make-admin ivo@demo.example
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+`php artisan forum:remove-demo` removes the demo members and everything they posted. They are never added when `APP_ENV=production`.
+
+Run the tests with:
+
+```bash
+php artisan test
+```
+
+They use a database in memory and a temporary photo folder, so they never touch your data.
+
+<details>
+<summary>Before putting it online</summary>
+
+- Set `APP_ENV=production`, `APP_DEBUG=false` and `APP_URL` in `.env`, and serve the site over HTTPS.
+- Set up email (`MAIL_*`). Until then, password resets are only written to `storage/logs/laravel.log`.
+- MySQL settings are in `.env.example`. So far the project has been run and tested on SQLite.
+- Back up the database and `public/storage/images/products`, where uploaded photos are kept.
+- The fonts load from Fontshare. Check that its license fits your use.
+
+</details>
+
+## Where to find things
+
+| Folder | What is in it |
+| --- | --- |
+| [`app/Http/Controllers`](app/Http/Controllers) | One controller per area, admin pages in `Admin` |
+| [`app/Policies`](app/Policies) | Who may do what |
+| [`app/Models`](app/Models) | Data and its rules, shared behavior in `Concerns` |
+| [`resources/views`](resources/views) | Blade templates |
+| [`resources/js`](resources/js), [`resources/sass`](resources/sass) | Browser code and styles |
+| [`tests/Feature`](tests/Feature) | The tests, grouped by area |
+
+The demo photos are public domain. Their sources are listed in [`database/demo/CREDITS.md`](database/demo/CREDITS.md).
