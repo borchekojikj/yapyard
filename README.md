@@ -46,7 +46,7 @@ A few decisions that are easy to miss from the outside:
 You need PHP 8.1 to 8.3, Composer and Node 18 or newer. SQLite is the default, so there is no database server to set up.
 
 ```bash
-git clone https://github.com/borchekojikj/Forum-webpage-laravel-auth.git yapyard
+git clone https://github.com/borchekojikj/yapyard.git
 cd yapyard
 composer install
 npm install && npm run build
